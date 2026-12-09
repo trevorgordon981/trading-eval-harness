@@ -32,7 +32,7 @@ INPUT FORMAT  (consumed from disk — no model is loaded here)
 
 USAGE
   # score a real eval results file once the box is free:
-  python3 calibration_gate.py --results ~/gordon-gauntlet/results/<run>.json \
+  python3 calibration_gate.py --results ./results/<run>.json \
         --label FT --field call
 
   # score a flat predictions file:

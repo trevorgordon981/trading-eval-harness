@@ -354,7 +354,7 @@ class TestEV04BaseOnlyMode(unittest.TestCase):
             self.assertIn("BASE", results["held-out"])
             self.assertNotIn("FT", results["held-out"])
             self.assertEqual(results["trading-gauntlet"]["FT"], {})
-            self.assertEqual(results["gordon"]["FT"], {})
+            self.assertEqual(results["general"]["FT"], {})
 
     def test_omitted_ft_url_works_as_base_only(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -419,16 +419,16 @@ class TestEV05DisjointGeneralAndTimeouts(unittest.TestCase):
             ef.chat_text = orig_chat_text
             ef.detect_model = orig_detect
 
-        # Trading and Gordon keys must be strictly disjoint
+        # Trading and general keys must be strictly disjoint
         t_keys = set(results["trading-gauntlet"]["BASE"].keys())
-        g_keys = set(results["gordon"]["BASE"].keys())
+        g_keys = set(results["general"]["BASE"].keys())
         self.assertTrue(t_keys)
         self.assertTrue(g_keys)
         self.assertEqual(t_keys & g_keys, set())
 
         # Zero objective passes on timeouts (including contains_none on tickers!)
         t_agg = ef.agg_gauntlet(results["trading-gauntlet"]["BASE"])
-        g_agg = ef.agg_gauntlet(results["gordon"]["BASE"])
+        g_agg = ef.agg_gauntlet(results["general"]["BASE"])
         self.assertEqual(t_agg["hp"], 0)
         self.assertEqual(g_agg["hp"], 0)
         self.assertGreater(t_agg["failure_census"]["by_reason"]["timeout"], 0)
@@ -522,7 +522,7 @@ class TestEV07ContractAndBlindJudgeIntegration(unittest.TestCase):
                 for forbidden in ("model", "label", "key"):
                     self.assertNotIn(forbidden, pr)
 
-            # Every gordon-result.v2 row records effective model and prompt_sha256
+            # Every gauntlet-result.v2 row records effective model and prompt_sha256
             gr_res = json.loads((Path(contract_dir) / "general_reasoning.BASE.json").read_text(encoding="utf-8"))
             for row in gr_res["results"]:
                 self.assertEqual(row["model"], "base-v1")
@@ -560,7 +560,7 @@ class TestEV07ContractAndBlindJudgeIntegration(unittest.TestCase):
                 with self.assertRaises(gc.ContractError):
                     ef.main([
                         "--base-url", "http://127.0.0.1:4321/v1/chat/completions",
-                        "--mode", "gordon",
+                        "--mode", "general",
                         "--contract-dir", str(contract_dir),
                         "--out", str(root / "output.json"),
                     ])
@@ -967,7 +967,7 @@ class TestEV10UniqueCaseIdsAndPairedMembership(unittest.TestCase):
             (bdir / "general_reasoning.json").write_text(json.dumps(dup_items), encoding="utf-8")
             (root / "battery_manifest.json").write_text(
                 json.dumps({
-                    "schema": "gordon-battery-manifest.v1",
+                    "schema": "gauntlet-battery-manifest.v1",
                     "profiles": {"general": ["general_reasoning"]},
                 }),
                 encoding="utf-8",
@@ -988,7 +988,7 @@ class TestEV10UniqueCaseIdsAndPairedMembership(unittest.TestCase):
                 with self.assertRaises(ValueError) as ctx:
                     ef.main([
                         "--base-url", "http://127.0.0.1:1/v1/chat/completions",
-                        "--mode", "gordon",
+                        "--mode", "general",
                         "--out", str(root / "out.json"),
                     ])
             self.assertIn("Duplicate item id", str(ctx.exception))
@@ -1054,7 +1054,7 @@ class TestEV10UniqueCaseIdsAndPairedMembership(unittest.TestCase):
             self.assertRegex(r1["_manifest"]["case_ids_sha256"], r"^[0-9a-f]{64}$")
             self.assertEqual(r1["_manifest"]["case_ids_sha256"], r2["_manifest"]["case_ids_sha256"])
             self.assertEqual(r1["_manifest"]["targets"]["held-out"]["case_ids_sha256"], expected_ho_sha)
-            for tag in ("trading-gauntlet", "gordon"):
+            for tag in ("trading-gauntlet", "general"):
                 self.assertRegex(r1[tag]["_case_ids_sha256"], r"^[0-9a-f]{64}$")
                 for bn, bres in r1[tag]["BASE"].items():
                     self.assertEqual(

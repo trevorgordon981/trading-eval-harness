@@ -19,11 +19,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install --upgrade pip pytest
       - name: Syntax check
         run: python -m compileall -q .
-      - name: Run full test suite
-        run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Run full pytest suite (v1 + v6)
+        run: pytest -v
+      - name: Run v6 offline golden-answer demo
+        run: python v6/run_eval_v6.py --offline-demo
       - name: Run calibration gate selftest
         run: python calibration_gate.py --selftest
-      - name: Run offline end-to-end demo
+      - name: Run legacy v1 offline end-to-end demo
         run: python offline_demo.py

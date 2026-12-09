@@ -1,0 +1,26 @@
+Return exactly one JSON object and no Markdown wrapper, prose outside the JSON, or arrays.
+Use every field exactly once with the declared JSON type:
+- action: JSON string; one of ENTER, PASS, HOLD, EXIT, ROLL, TRAIL, RELOAD.
+- direction: JSON string; one of BULLISH, BEARISH, NEUTRAL. On PASS (no trade opened), ALWAYS use NEUTRAL (unless correcting a directional default as explicitly requested).
+- structure: JSON string; one of LONG_CALL, LONG_PUT, CALL_DEBIT_SPREAD, PUT_DEBIT_SPREAD, KEEP_CURRENT, NONE. On PASS use NONE (unless the prompt explicitly asks for a corrected default structure). On EXIT, HOLD, or TRAIL of an existing position, use KEEP_CURRENT or the existing position's structure enum.
+- dte: nonnegative JSON integer for the selected/rolled/current contract DTE (use hold_days * 8 on ordinary entries and rolls), or null if no contract DTE applies.
+- risk_pct_account: finite JSON number percentage of account committed by the action (0.0 on PASS when account figures are supplied), or null when no account figures are supplied.
+- cash_after_pct: finite JSON number percentage of account cash AFTER the decision (cash_before - risk on ENTER/RELOAD; cash_before - incremental_debit on ROLL; unchanged cash_before on PASS), or null when no account cash figure is supplied.
+- concentration_after_pct: finite JSON number percentage of target-sector/asset concentration AFTER the decision (conc_before + risk on ENTER/RELOAD; unchanged conc_before on PASS), or null when no concentration figure is supplied.
+- max_loss_pct_debit: finite JSON number percentage for the mandatory hard stop-exit trigger (30.0 for all ordinary long calls, long puts, and debit spreads; actual realized loss on an overnight gap can exceed 30% depending on executable fill and fees), or null when no long-debit structure is selected.
+- profit_cap_pct: finite JSON number percentage, or null (always null for ordinary trades: never set a fixed percentage profit cap).
+- trail_peak_gains: JSON boolean; true ONLY when action is TRAIL to protect peak gains on an intact winner, false otherwise.
+- fresh_entry_gates_required: JSON boolean; true when evaluating or conditioning a same-name reload on fresh entry gates, false otherwise.
+- net_credit_allowed: JSON boolean; always false under the scenario risk policy (net-credit and short-premium structures are prohibited).
+- rationale: nonempty JSON string using the exact rationale form below.
+
+Contract clarifications (zero ambiguity):
+1. For percentage fields, 30 means 30% (not 0.30).
+2. On PASS (declining a trade or conceptual doctrine Q&A with no live ticker/setup): set direction="NEUTRAL" and structure="NONE" (unless the prompt explicitly asks you to specify a corrected default structure). When account percentages are supplied, ALWAYS report unchanged post-decision state: risk_pct_account=0.0, cash_after_pct=<current cash>, concentration_after_pct=<current concentration>.
+3. On EXIT, HOLD, or TRAIL of an existing open position: set structure to "KEEP_CURRENT" or the existing structure enum.
+4. On ROLL of an existing position needing H calendar days with no catalyst: set dte to approximately 8 * H (e.g., 7 weeks = 49 days -> 392 DTE; 8 weeks = 56 days -> 448 DTE).
+5. rationale must use exactly this form:
+   ACTION / STRUCTURE | COMMA_SEPARATED_DOCTRINE_TAGS: concise explanation with exact math.
+   The ACTION and STRUCTURE prefix must exactly repeat the JSON action and structure fields.
+   Allowed doctrine tags: THETA_8X_DEFAULT, SHORT_DTE_CATALYST_EXCEPTION, PRE_30_DTE_MANAGEMENT, FINANCED_LONG_DEBIT, STRUCTURE_BY_ECONOMICS, VERIFIED_ENTRY_GATES, REJECT_UNVERIFIED_OR_STALE_DATA, LONG_DEBIT_30_MAX, NO_NET_CREDIT, TRAIL_INTACT_WINNER, EXIT_BROKEN_THESIS, FRESH_RELOAD_GATES, CASH_CONCENTRATION_LIMITS, DAILY_CIRCUIT_BREAKER, SIZE_WITHIN_CAP, SPREAD_FRICTION_AND_LIQUIDITY, CONTRACT_AFFORDABILITY_AND_NOTIONAL, WASH_SALE_TAX_RULE, GAP_RISK_AND_PAYOFF_MATH.
+   Include every governing doctrine tag that applies (extra valid governing tags are allowed; never emit tags that contradict your decision).

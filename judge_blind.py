@@ -45,7 +45,7 @@ def _strict_object(pairs):
 def _canonical_context(record):
     """Return every byte that can change the answer's grading meaning."""
     return {
-        "schema": "gordon-judge-answer.v2",
+        "schema": "gauntlet-judge-answer.v2",
         "key": str(record.get("key") or ""),
         "criteria": str(record.get("criteria") or ""),
         "prompt": str(record.get("prompt") or ""),

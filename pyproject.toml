@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trading-eval-harness"
+version = "6.0.0"
+description = "Deterministic, fail-closed options-trading and quantitative-risk LLM evaluation harness."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/trevorgordon981/trading-eval-harness"
+Repository = "https://github.com/trevorgordon981/trading-eval-harness"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+http = ["requests>=2.31"]
+
+[project.scripts]
+trading-eval-v6 = "v6.run_eval_v6:main"
+
+[tool.setuptools.packages.find]
+include = ["v6*"]
+
+[tool.setuptools.package-data]
+v6 = ["*.json", "*.txt"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"

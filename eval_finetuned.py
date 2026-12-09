@@ -18,14 +18,14 @@ a single scorecard plus a reliability-gated verdict:
                    locally (fail-closed on HTTP errors, timeouts, empty replies,
                    refusals, and wrong signs). llm_judge items are flagged
                    "NEEDS JUDGE" and optionally exported blind via --blind-judge-dir.
-  3. gordon        General-ability regression over disjoint non-trading batteries
+  3. general       General-ability regression over disjoint non-trading batteries
                    (manifest profile `general` + any extra non-trading batteries in
                    batteries/). Never overlaps with trading-gauntlet; withholds
                    verdicts if valid coverage is insufficient.
 
 Optional protocol integrity hooks:
   --contract-dir DIR     Create and verify hash-bound (SHA-256) gauntlet run
-                         contracts and gordon-result.v2 files via gauntlet_contract.py.
+                         contracts and gauntlet-result.v2 files via gauntlet_contract.py.
   --blind-judge-dir DIR  Export pending llm_judge / ib_grader items through
                          judge_blind.py (identity stripped + shuffled).
 
@@ -1739,7 +1739,7 @@ def _prepare_frozen_contracts(planned_bats, model_by_side, args, sysdefault_path
 
 
 def _finalize_verified_contracts(prepared, results):
-    """Write gordon-result.v2 files and verify completion receipts against pre-call frozen manifests."""
+    """Write gauntlet-result.v2 files and verify completion receipts against pre-call frozen manifests."""
     import gauntlet_contract as gc
 
     if not prepared:
@@ -1749,7 +1749,7 @@ def _finalize_verified_contracts(prepared, results):
     profile = prepared["profile"]
 
     combined_by_side = {"BASE": {}, "FT": {}}
-    for tag in ("trading-gauntlet", "gordon"):
+    for tag in ("trading-gauntlet", "general"):
         g = results.get(tag)
         if not g:
             continue
@@ -1799,7 +1799,7 @@ def _write_blind_judge_packets(results, args, frozen_batteries=None):
     jdir = Path(args.blind_judge_dir).expanduser().absolute()
     jdir.mkdir(parents=True, exist_ok=True)
     records = []
-    for tag in ("trading-gauntlet", "gordon"):
+    for tag in ("trading-gauntlet", "general"):
         g = results.get(tag)
         if not g:
             continue
@@ -1882,7 +1882,7 @@ def _detect_report_base_only(results, args):
     ho = results.get("held-out")
     if ho and "FT" not in ho:
         return True
-    for tag in ("trading-gauntlet", "gordon"):
+    for tag in ("trading-gauntlet", "general"):
         g = results.get(tag)
         if g and g.get("_base_only"):
             return True
@@ -2110,15 +2110,15 @@ def report(results, args):
 
     # --- TARGET 2 & 3: gauntlets ---
     for tag, title in [("trading-gauntlet", "[2] TRADING GAUNTLET (trading profile)"),
-                       ("gordon", "[3] GORDON GAUNTLET (general-ability regression)")]:
+                       ("general", "[3] GENERAL GAUNTLET (general-ability regression)")]:
         g = results.get(tag)
         if g is None:
             continue
         print("\n%s" % title)
         if not g.get("_batteries") or not g.get("BASE"):
-            print("  SKIP — no batteries evaluated for this target.")
-            if tag == "gordon":
-                verdict_lines.append("⚠ gordon: VERDICT WITHHELD — no general-ability batteries evaluated.")
+            print("  SKIP: no batteries evaluated for this target.")
+            if tag == "general":
+                verdict_lines.append("⚠ general: VERDICT WITHHELD (no general-ability batteries evaluated).")
             continue
 
         ab = agg_gauntlet(g["BASE"])
@@ -2213,16 +2213,16 @@ def report(results, args):
                     verdict_lines.append("⚠ trading-gauntlet REGRESSION: FT objective pass-rate dropped %s -> %s." % (pct(bb), pct(ff)))
                 else:
                     verdict_lines.append("trading-gauntlet: objective pass-rate tied at %s." % pct(ff))
-            if tag == "gordon":
+            if tag == "general":
                 drop = bb - ff
                 if drop > 0.05:
                     verdict_lines.append(
-                        "⚠ gordon REGRESSION: general pass-rate dropped %s -> %s (%.1fpp). Inspect."
+                        "⚠ general REGRESSION: general pass-rate dropped %s -> %s (%.1fpp). Inspect."
                         % (pct(bb), pct(ff), drop * 100)
                     )
                 else:
                     verdict_lines.append(
-                        "gordon: general ability held (%s -> %s) — no major regression." % (pct(bb), pct(ff))
+                        "general: general ability held (%s -> %s), no major regression." % (pct(bb), pct(ff))
                     )
         if af["judge"]:
             verdict_lines.append("%s: %d items need a judge — grade IN-SESSION or with a LOCAL judge model." % (tag, af["judge"]))
@@ -2260,7 +2260,7 @@ def main(argv=None):
                          "(omit or pass same URL as --base-url for base-only mode)")
     ap.add_argument("--base-only", action="store_true",
                     help="Explicitly run BASE-only evaluation and skip FT queries")
-    ap.add_argument("--mode", default="all", choices=["held-out", "trading-gauntlet", "gordon", "all"])
+    ap.add_argument("--mode", default="all", choices=["held-out", "trading-gauntlet", "general", "all"])
     ap.add_argument("--n", type=int, default=300, help="held-out sample size (rows)")
     ap.add_argument("--heldout", default=DEFAULT_HELDOUT, help="path to heldout_trading.jsonl")
     ap.add_argument("--skew", action="store_true",
@@ -2303,7 +2303,7 @@ def main(argv=None):
     planned_gauntlet_bats = []
     if args.mode in ("trading-gauntlet", "all"):
         planned_gauntlet_bats.extend(trading_bats)
-    if args.mode in ("gordon", "all"):
+    if args.mode in ("general", "all"):
         planned_gauntlet_bats.extend(general_bats)
     planned_gauntlet_bats = sorted(set(planned_gauntlet_bats))
 
@@ -2360,9 +2360,9 @@ def main(argv=None):
             args.base_url, ft_url, trading_bats, args, sysdefault,
             frozen_batteries=frozen_batteries, model_by_side=model_by_side,
         )
-    if args.mode in ("gordon", "all"):
-        print("\n### TARGET 3: GORDON GAUNTLET (general regression — disjoint from trading)")
-        results["gordon"] = run_gauntlet(
+    if args.mode in ("general", "all"):
+        print("\n### TARGET 3: GENERAL GAUNTLET (general regression, disjoint from trading)")
+        results["general"] = run_gauntlet(
             args.base_url, ft_url, general_bats, args, sysdefault,
             frozen_batteries=frozen_batteries, model_by_side=model_by_side,
         )
@@ -2387,7 +2387,7 @@ def main(argv=None):
                     "case_count": prov.get("case_count"),
                     "case_ids_sha256": prov["case_ids_sha256"],
                 }
-    for target in ("trading-gauntlet", "gordon"):
+    for target in ("trading-gauntlet", "general"):
         t_res = results.get(target)
         if isinstance(t_res, dict) and t_res.get("_battery_case_ids_sha256"):
             case_identity[target] = {

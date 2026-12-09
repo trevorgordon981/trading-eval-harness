@@ -1,12 +1,18 @@
-# Runtime eval outputs (NOT the batteries/*.json fixtures)
+# Runtime eval outputs (NOT batteries/*.json or v6/cases_v6.json)
 /eval_*.json
+/eval_*.jsonl
 /eval_*.log
 eval_finetuned_results.json
+results/
 
 # Python
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+build/
+dist/
+*.egg-info/
 
 # Envs / virtualenvs
 venv/

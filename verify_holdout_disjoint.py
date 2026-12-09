@@ -135,7 +135,7 @@ def trade_key(row):
 
 # ------------------------------------------------------------------------------
 # fix 10: DECONTAMINATION GATE — hash every prompt of every battery file under
-# gordon-gauntlet and fail on an exact (normalized-whitespace) match against any
+# batteries directory and fail on an exact (normalized-whitespace) match against any
 # user message in the training corpus. Writes results/contaminated_ids.json so
 # scoring can split clean-vs-contaminated subsets.
 # ------------------------------------------------------------------------------
@@ -473,7 +473,7 @@ def main():
     ap.add_argument("--holdout-keys", default=DEF_HOLDKEYS)
     ap.add_argument("--heldout", default=DEF_HELDOUT)
     ap.add_argument("--battery-scan", action="store_true",
-                    help="fix 10: hash every battery prompt under gordon-gauntlet and fail on "
+                    help="fix 10: hash every battery prompt under the batteries directory and fail on "
                          "exact match in the training corpus; write results/contaminated_ids.json")
     ap.add_argument("--corpus", action="append", default=None,
                     help="training corpus dir or glob to scan (repeatable). "

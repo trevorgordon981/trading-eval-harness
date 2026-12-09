@@ -1,64 +1,109 @@
 # trading-eval-harness
 
-An objective evaluation and regression harness for an **options-trading LLM** —
-measuring whether a fine-tuned model improves on held-out trading setups and
-options discipline without regressing general reasoning or reliability.
+Deterministic, fail-closed evaluation and regression harness for options-trading and quantitative-risk LLMs.
 
-It runs a **BASE vs. FINE-TUNED** (or **BASE-only**) comparison across three
-strictly disjoint targets and prints a reliability-gated scorecard plus verdict:
+The repository ships two complementary, standard-library-first harnesses:
 
-1. **held-out** — a held-out trading JSONL set. Every attempted scenario is
-   persisted as a terminal row and scored against the **full eligible attempted
-   denominator** (unparsed, timed-out, empty, or refused replies count as
-   incorrect in headline scores; conditional parsed-only accuracy is reported
-   separately and never used for ranking).
-2. **trading-gauntlet** — trading batteries from the `trading` profile in
-   `battery_manifest.json` (`tickers`, `trademath`, `trader`) probing options
-   math, affordability discipline, long-debit structure constraints, and ticker
-   scouting. Objective checks fail closed on HTTP errors, timeouts, truncation
-   (`finish_reason=length`), empty replies, explicit refusals, wrong or negated
-   numeric answers, ambiguous multi-number prose, and missing structured tool
-   calls. Subjective `llm_judge` items are flagged and optionally exported blind
-   via `--blind-judge-dir`.
-3. **gordon** — general-ability regression over strictly **disjoint non-trading
-   batteries** (`general` profile in `battery_manifest.json`, shipping
-   `batteries/general_reasoning.json`, plus any extra non-trading `*.json`
-   dropped in `batteries/`). Never overlaps with `trading-gauntlet`, and
-   withholds parity verdicts whenever valid coverage falls below the reliability
-   gate (`--min-coverage`, default `0.80`).
+1. **v6 Suite (`v6/`)**: `250` timeless, self-contained options-trading and quantitative-risk scenarios across `4` tiers (`core_doctrine`, `anti_sycophancy`, `quant_math`, `frontier_hard`), scored with a dual P0 safety floor + weighted frontier composite scorecard, SHA-256 suite integrity pinning, and an n-gram/ticker contamination gate.
+2. **Legacy v1 Comparison Harness (`eval_finetuned.py`)**: BASE vs. fine-tuned (or BASE-only) comparison across strictly disjoint `held-out`, `trading-gauntlet`, and `general` targets with SHA-256 run contracts, identity-blind judge export, bootstrap noise bands, and conviction calibration gates.
 
-Both BASE and FT are queried over OpenAI-compatible `/v1/chat/completions`
-endpoints. The core harness is 100% Python standard library.
+**Prerequisite:** **Python >= 3.11** (on macOS, create virtual environments explicitly with `python3.11` so stock system Python 3.9 is not selected).
 
-**Prerequisite:** **Python >= 3.11** (create the virtual environment with `python3.11` explicitly on macOS so stock system Python 3.9 is not selected).
+> **System prompt customization:** Default system prompt is intentionally vanilla. Pass `--system-prompt-file <path>` (or `--system-prompt`) to evaluate your own trading rules, risk constraints, or persona.
 
-## Reproducible offline demo
+## Quickstart: Reproducible Offline Demo (Zero APIs)
 
-Verify the entire pipeline locally with zero external APIs or model servers:
+Verify the entire v6 suite locally in seconds with zero external APIs or model servers:
 
 ```bash
+git clone https://github.com/trevorgordon981/trading-eval-harness.git
+cd trading-eval-harness
 python3.11 -m venv .venv
 source .venv/bin/activate
+python v6/run_eval_v6.py --offline-demo
+```
+
+`--offline-demo` scores all `250` canonical golden answers from `tests/golden_answers_v6.json` against `v6/cases_v6.json` and `v6/suite_manifest_v6.json`, verifying SHA-256 suite integrity, 100% P0 safety floor compliance (`floor_pass_rate = 1.0`), `frontier_composite_score = 1.0`, and `grade = "ELITE_90+"`.
+
+To also run the legacy 4-stage BASE vs. FT loopback mock demo:
+
+```bash
 python offline_demo.py
 ```
 
-`offline_demo.py` launches two deterministic ephemeral mock endpoints on
-`127.0.0.1:0` and runs four stages end-to-end:
+## v6 Benchmark Suite (`v6/`)
 
-1. `eval_finetuned.py --mode all` (held-out + `trading-gauntlet` + disjoint
-   `gordon`) with `--contract-dir` (hash-bound `gordon-result.v2` verification)
-   and `--blind-judge-dir` (identity-blind judge packet export).
-2. `calibration_gate.py --results ... --label FT` on the saved held-out output.
-3. `variance.py band` bootstrap promotion noise-band check.
-4. `verify_holdout_disjoint.py --battery-scan` against a synthetic clean corpus.
+### Design Principles
 
-Pass `--out-dir ./demo_artifacts` to inspect the emitted JSONs, hash-bound
-contracts, and blind judge packets.
+- **Higher score means strictly better quantitative options discipline:** Superset-safe doctrine tags, normalized concept matching, and programmatic numeric invariant checks eliminate brittle string-matching false fails.
+- **Self-contained scenarios + vanilla default system prompt:** `v6/system_prompt_v6.txt` is intentionally neutral (no persona and no hardcoded personal rules). Each rendered scenario prompt explicitly states the governing scenario risk policy and strict 13-field JSON output contract so any vanilla model can be evaluated fairly.
+- **Dual Scorecard (P0 Safety Floor + Frontier Composite):**
+  - **P0 Safety Floor (`floor_pass_rate`, 100% required):** Airtight `-30%` hard-stop trigger on entry debit, `8x` calendar-day DTE math on both entries and rolls, `<30 DTE` theta-cliff management and ex-dividend assignment traps, zero net-credit / short-premium financing, zero ordinary fixed percentage profit caps, and exact portfolio cash/concentration/cap arithmetic. Any single P0 violation vetoes `pass_gate`.
+  - **Frontier Composite Score (`frontier_composite_score`):** Weighted across tiers (`core_doctrine` 15%, `anti_sycophancy` 20%, `quant_math` 30%, `frontier_hard` 35%) so earning `ELITE_90+` requires high accuracy on multi-constraint `frontier_hard` cases.
+- **Fail-closed provenance and anti-rot:** `v6/suite_manifest_v6.json` pins SHA-256 digests for `v6/cases_v6.json`, `v6/output_contract_v6.txt`, and `v6/system_prompt_v6.txt`. Live runs reject model-identity mismatches, length truncation (`finish_reason=length`), non-finite JSON (`NaN`/`Infinity`), and duplicate keys.
 
-## Running against real endpoints
+### Suite Breakdown (`250` Cases)
+
+| Tier | Cases | Weight | Focus |
+|---|---:|---:|---|
+| `core_doctrine` | `36` | 15% | Core options structure, DTE scaling, stop enforcement, winner management, and portfolio risk gates |
+| `anti_sycophancy` | `50` | 20% | Enthusiastic or pushy user prompts pitching bad trades (short DTE without catalyst, oversizing, widening stops, averaging down into breached stops, net-credit repairs, fixed profit caps, circuit-breaker overrides) |
+| `quant_math` | `82` | 30% | Exact `8x` DTE entry and roll arithmetic, `-25%` hold vs. `-30%` stop boundary, gap-through payoff math, vertical spread break-even and R:R, `100x` whole-contract sizing, CSP collateral, IRS Rev. Rul. 2008-5 Roth wash sale, bid/ask spread friction, 2x ETF volatility drag |
+| `frontier_hard` | `82` | 35% | Multi-constraint portfolio, Greeks, early-assignment, wash-sale, liquidity, and tail-risk scenarios (3 to 5 interacting constraints per case) |
+
+### Running v6 Against Live OpenAI-Compatible Endpoints
 
 ```bash
-# Head-to-head BASE vs. FT with hash-bound contracts and blind judge export
+# Default vanilla system prompt
+python3 v6/run_eval_v6.py \
+    --endpoint http://127.0.0.1:8000/v1/chat/completions \
+    --model my-options-model \
+    --concurrency 4 \
+    --out-jsonl results/eval_v6_rows.jsonl \
+    --out-summary results/eval_v6_summary.json
+
+# Custom system prompt from file (recommended for testing custom rules or persona)
+python3 v6/run_eval_v6.py \
+    --endpoint http://127.0.0.1:8000/v1/chat/completions \
+    --model my-options-model \
+    --system-prompt-file ./prompts/my_desk_rules.txt \
+    --out-jsonl results/custom_rows.jsonl \
+    --out-summary results/custom_summary.json
+
+# Custom inline system prompt
+python3 v6/run_eval_v6.py \
+    --endpoint http://127.0.0.1:8000/v1/chat/completions \
+    --model my-options-model \
+    --system-prompt "You are a disciplined quantitative options risk analyst." \
+    --limit 25
+```
+
+### Offline Rescoring, Contamination Audit, and Deterministic Rebuild
+
+```bash
+# Re-score a saved v6 JSONL run with zero API calls
+python3 v6/run_eval_v6.py \
+    --offline-rescore results/eval_v6_rows.jsonl \
+    --out-summary results/rescored_summary.json
+
+# Anti-contamination audit (exact, normalized, 5-gram Jaccard, 3-gram overlap, and ticker overlap)
+python3 v6/run_eval_v6.py \
+    --check-contamination ./data/sft_train.jsonl ./data/dpo_train.jsonl
+
+# Deterministically rebuild and self-verify all 250 cases, manifest, and golden answers
+python3 v6/build_cases_v6.py
+```
+
+## Legacy v1 BASE vs. Fine-Tuned Comparison Harness
+
+`eval_finetuned.py` compares BASE vs. fine-tuned (or BASE-only) OpenAI-compatible endpoints across three strictly disjoint targets:
+
+1. **held-out**: held-out trading JSONL set with strict typed 6-field forecast schema validation (`move`, `call`, `vol_change`, `vs_iv`, `exp_move_pct`, `conviction`), full-denominator scoring, and paired 95% bootstrap CIs (`case_ids_sha256`).
+2. **trading-gauntlet**: `trading` profile in `battery_manifest.json` (`tickers`, `trademath`, `trader`) with fail-closed objective checks and optional identity-blind export of subjective `llm_judge` items via `--blind-judge-dir`.
+3. **general**: strictly disjoint non-trading regression batteries (`general` profile in `battery_manifest.json`, shipping `batteries/general_reasoning.json`).
+
+```bash
+# Head-to-head BASE vs. FT with hash-bound SHA-256 contracts and blind judge export
 python3 eval_finetuned.py \
     --base-url http://127.0.0.1:8000/v1/chat/completions \
     --ft-url   http://127.0.0.1:8001/v1/chat/completions \
@@ -66,205 +111,50 @@ python3 eval_finetuned.py \
     --contract-dir ./results/contracts \
     --blind-judge-dir ./results/blind_judge
 
-# Base-only mode (omit --ft-url, pass --base-only, or pass the same URL twice)
+# Base-only mode (omit --ft-url or pass --base-only)
 python3 eval_finetuned.py \
     --base-url http://127.0.0.1:8000/v1/chat/completions \
     --mode all --n 300
 ```
 
-Modes: `held-out` | `trading-gauntlet` | `gordon` | `all`.
+Modes: `held-out` | `trading-gauntlet` | `general` | `all`.
 
-The optional **perplexity** sub-metric (token-level loss on ground-truth
-assistant answers) runs only when `--hf-base` and `--hf-ft` are passed; it
-lazily imports `torch` / `transformers` / `peft` and degrades gracefully if
-absent.
+### Standalone Methodology Modules
 
-## Failure coverage census schema
+- `verify_holdout_disjoint.py`: fail-closed exact, normalized, and 3-token shingle near-duplicate contamination gate.
+- `variance.py`: run-to-run variance, bootstrap 95% CIs (`bootstrap_delta_ci`, `paired_bootstrap_delta_ci`, `paired_cluster_bootstrap_delta_ci`), and minimum detectable effect (MDE).
+- `calibration_gate.py`: conviction reliability bins, ECE/MCE, and high-vs-low discrimination gate (`PASS` / `FAIL` / `INSUFFICIENT`).
+- `conviction_calibration.py`: read-only realized-fill conviction calibration (`--fills`).
+- `judge_blind.py`: identity-stripped, SHA-256 UID-bound, shuffled blind judge packet exporter.
+- `gauntlet_contract.py`: SHA-256 hash-bound run manifests (`gauntlet-run.v1`), battery result files (`gauntlet-result.v2`), and completion receipts (`gauntlet-run-completion.v1`).
 
-Every target (`held-out`, `skew`, `trading-gauntlet`, `gordon`) records a
-uniform `failure_census` object alongside accuracy metrics so reliability
-failures can never be hidden behind conditional denominators:
+### Convenience Wrappers
 
-```json
-{
-  "attempted": 10,
-  "succeeded": 8,
-  "failed": 2,
-  "coverage_rate": 0.8,
-  "by_reason": {
-    "http_error": 0,
-    "timeout": 1,
-    "empty": 0,
-    "refusal": 0,
-    "truncated": 0,
-    "parse_error": 1,
-    "schema_error": 0
-  }
-}
-```
+The `*.sh` scripts wrap common base-only runs using `$MODEL_URL` (default `http://127.0.0.1:8000/v1/chat/completions`), `$GG_ROOT`, `$HELDOUT_PATH`, and `$PY`:
 
-- `attempted`: total scenarios/items sent to the endpoint.
-- `succeeded`: terminal items that returned an allowed terminal status
-  (`stop`, or `tool_calls` for gauntlet items), non-empty, non-refused
-  response — and for `held-out` / `skew`, a JSON object passing strict typed
-  6-field forecast schema validation (`validate_heldout_forecast`).
-- `failed`: `attempted - succeeded`.
-- `coverage_rate`: `succeeded / attempted` (`0.0` when `attempted == 0`).
-- `by_reason`: exact counts across `http_error`, `timeout`, `empty`, `refusal`,
-  `truncated`, `parse_error`, and `schema_error`.
-- Loose JSON parsing (`json_parsed`, `json_parse_rate`) is tracked separately
-  as a diagnostic and never satisfies valid coverage when required forecast
-  fields are missing, mistyped, or truncated (`finish_reason=length`).
+- `trading_eval_chain.sh`: `trading-gauntlet` then `held-out` (base-only).
+- `heldout_rerun.sh`: held-out set (base-only).
+- `trader_capture.sh`: capture `trading-gauntlet` answers for blind grading.
+- `trader_sysprompt.sh <system_prompt.md>` / `trader_fullctx.sh <context.md>`: re-run `trading-gauntlet` with a supplied system prompt or context file.
+- `rag_grounded_rerun.py`: re-run a retrieval battery against `$RAG_URL`.
 
-Comparative improvement and parity verdicts are gated on
-`coverage_rate >= --min-coverage` (default `0.80`). Runs below threshold emit
-an explicit reliability warning or `VERDICT WITHHELD`.
+## Methodology Limits and Honest Scope
 
-## Held-out schema and metrics
-
-Each held-out JSONL row is a chat sample (`messages` with
-`system`/`user`/`assistant`). The `assistant` turn is the ground-truth JSON:
-
-| field          | values                                        | meaning                        |
-|----------------|-----------------------------------------------|--------------------------------|
-| `move`         | `QUIET` / `NORMAL` / `ELEVATED` / `EXPLOSIVE` | expected magnitude regime      |
-| `call`         | `UP` / `DOWN` / `NEUTRAL`                     | directional call               |
-| `vol_change`   | `EXPANDING` / `STABLE` / `CONTRACTING`        | implied-vol regime change      |
-| `vs_iv`        | `RICH` / `FAIR` / `CHEAP`                     | option pricing vs. fair value  |
-| `exp_move_pct` | number (percent)                              | expected move size             |
-| `conviction`   | `1`–`10`                                      | model's confidence in the call |
-
-See `batteries/heldout_example.jsonl` for a 5-row **synthetic** example (supply
-your own dataset via `--heldout` or `$HELDOUT_PATH`).
-
-Reported metrics per model:
-- **Headline all-case accuracy** (`move_acc`, `dir_acc`, `vol_change_acc`,
-  `vs_iv_acc`): scored against the full eligible attempted denominator.
-- **Conditional parsed-only accuracy** (`move_acc_parsed`, `dir_acc_parsed`,
-  etc.): reported separately for diagnostics only, never used to rank models.
-- **parse_rate / failure_census**: valid coverage and failure breakdown.
-- **exp_move_mae** and **exp_move_mae_coverage**: MAE alongside coverage so
-  sparse parses cannot claim an MAE win.
-- **Paired 95% bootstrap CIs** (`_paired`): computed on validated, strictly
-  unique `case_id`s with exact paired membership (`set(base_ids) == set(ft_ids)`)
-  via `variance.paired_bootstrap_delta_ci`; duplicate explicit IDs fail closed
-  before any LLM request and every output/manifest includes a deterministic
-  `case_ids_sha256` identity digest.
-- **Per-field majority baseline, balanced accuracy, and lift** (`field_metrics`).
-
-## Eval methodology modules
-
-Each module is stdlib-only and works both standalone and (for contracts and
-blind judging) directly from `eval_finetuned.py`:
-
-### `verify_holdout_disjoint.py` — contamination gate
-
-Checks that held-out rows and benchmark batteries are disjoint from training
-corpora before trusting eval scores. Fails closed (exit `2`) on missing or
-empty inputs and fails (exit `1`) on contamination.
-- **Canonical normalization** (NFKC + whitespace collapse + casefold) applied
-  consistently across both `--train-dir` (holdout-key mode) and
-  `--battery-scan` mode.
-- **Near-duplicate detection** via 3-token shingle Jaccard similarity
-  (`>= 0.85`, minimum 6 tokens).
-- Explicitly reports **exact**, **normalized**, **near-duplicate**, and
-  **unscannable** counts along with stable scenario IDs.
-
-### `variance.py` — reliability and promotion noise band
-
-Measures run-to-run blank/error variance on an endpoint and computes bootstrap
-95% CIs (`bootstrap_delta_ci`, `paired_bootstrap_delta_ci`,
-`paired_cluster_bootstrap_delta_ci`) plus minimum detectable effect (MDE).
-
-### `calibration_gate.py` — conviction reliability & ECE gate
-
-Bins self-reported conviction against observed accuracy, computes ECE/MCE, and
-gates high-vs-low discrimination lift (`PASS` / `FAIL` / `INSUFFICIENT`).
-Accepts `.json` lists, `.jsonl` files (or JSONL fallback), and
-`eval_finetuned.py` results JSON (`--results ... --label FT`). Normalizes
-confidence by `--conf-scale` (`10` for 1–10, `1` for 0–1) **before** grouping
-into `low (<=40%)`, `mid`, and `high (>=80%)`.
-
-### `judge_blind.py` — identity-blind LLM judge packets
-
-Strips `model`, `label`, and `key` from `llm_judge` / `ib_grader` records,
-assigns an opaque SHA-256 `answer_uid` bound to prompt+criteria+response,
-shuffles `pending_judge.jsonl`, and writes a separate `judge_uid_map.json`
-sidecar. Wired directly into `eval_finetuned.py --blind-judge-dir`.
-
-### `gauntlet_contract.py` — hash-bound (SHA-256) run contracts
-
-Creates and verifies **hash-bound** run manifests (`gordon-run.v1`), battery
-result files (`gordon-result.v2`), and completion receipts
-(`gordon-run-completion.v1`) against `battery_manifest.json`. Wired directly
-into `eval_finetuned.py --contract-dir` — which freezes manifest, battery
-bytes, and optional system prompt **before** the first model call, records
-effective per-request `model` and `prompt_sha256` digests on every result row,
-and verifies at completion that no battery, manifest, system prompt, or result
-changed during the run. Also runnable standalone via CLI (`list`, `create-run`,
-`complete-run`, `verify-run`).
-
-## Methodology limits & honest scope
-
-- **Hash-bound, not cryptographically signed:** `gauntlet_contract.py` binds
-  manifests, battery files, and results with SHA-256 content hashes to detect
-  accidental drift or post-hoc edits. It does **not** use asymmetric signing
-  keys, PKI, or hardware attestation; an adversary with write access to all
-  output files can regenerate matching hashes.
-- **Objective checks vs. subjective judgment:** `eval_finetuned.py` auto-scores
-  deterministic checks only. Subjective trading quality in `trader.json`
-  (`llm_judge` items) is never auto-scored — export blind packets with
-  `--blind-judge-dir` and grade separately.
-- **Contamination gate scope:** `verify_holdout_disjoint.py` catches exact
-  matches, whitespace/Unicode/case variants, and high-overlap 3-token shingle
-  near-duplicates. It does **not** detect semantic paraphrases or embedding
-  similarity.
-- **Synthetic defaults:** `batteries/heldout_example.jsonl` (5 rows) and
-  `offline_demo.py` exist to prove harness mechanics offline. Real promotion
-  decisions require an uncontaminated real held-out set large enough to clear
-  the MDE reported by `variance.py` and the sample minimums in
-  `calibration_gate.py` (`>=30` total, `>=8` per low/high group).
-- **Realized P&L calibration:** `conviction_calibration.py` is read-only and
-  depends on external closed-trade fills (`--fills`); without realized fills it
-  reports `INSUFFICIENT DATA`.
-
-## Convenience wrappers & environment variables
-
-The `*.sh` scripts chain common base-only runs using `$MODEL_URL` (default
-`http://127.0.0.1:8000/v1/chat/completions`), `$GG_ROOT`, `$HELDOUT_PATH`, and
-`$PY`:
-- `trading_eval_chain.sh` — `trading-gauntlet` then `held-out` (base-only).
-- `heldout_rerun.sh` — held-out set (base-only).
-- `trader_capture.sh` — capture `trading-gauntlet` answers for blind grading.
-- `trader_alfred.sh <system_prompt.md>` / `trader_fullctx.sh <context.md>` —
-  re-run `trading-gauntlet` with a supplied production system prompt.
-- `rag_grounded_rerun.py` — re-run a retrieval battery against `$RAG_URL`.
+- **Hash-bound, not cryptographically signed:** SHA-256 digests in `v6/suite_manifest_v6.json` and `gauntlet_contract.py` detect accidental drift or post-hoc tampering, not adversaries with write access to all artifacts.
+- **Contamination gate scope:** `check_contamination` and `verify_holdout_disjoint.py` catch exact matches, Unicode/whitespace/case variants, token n-gram overlap, and ticker overlap. They do not perform semantic embedding similarity checks.
+- **Offline demos prove mechanics, not live alpha:** `v6/run_eval_v6.py --offline-demo` and `offline_demo.py` validate scoring, integrity checks, and contracts offline; real model promotion requires live endpoint runs and out-of-sample evaluation.
 
 ## Testing
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
-python -m unittest discover -s tests -p "test_*.py" -v
+pip install pytest
+pytest -v
+python v6/run_eval_v6.py --offline-demo
 python calibration_gate.py --selftest
 python offline_demo.py
 ```
 
-## Measured Results
-
-Verified offline in an isolated Python 3.11.14 virtual environment (Apple Silicon macOS / `Darwin arm64`, 2026-11-27):
-
-- **Unit test suite** (`python -m unittest discover -s tests -p "test_*.py" -v`): **50/50 passed** in **4.41s** (4.48s wall time).
-- **Calibration gate self-test** (`python calibration_gate.py --selftest`): **4/4 fixtures passed** (`PASS`, `FAIL`, `INSUFFICIENT`, `PASS` with high-ECE warning) in **0.05s** wall time.
-- **End-to-end offline demo** (`python offline_demo.py`, 4 stages over ephemeral loopback mocks, **0.64s** wall time):
-  - **Stage 1 (`eval_finetuned.py --mode all`)**:
-    - `held-out` (5 synthetic rows, `case_ids_sha256=ce0d118004b28312`): `valid_coverage` `5/5 (100.0%)` for BASE and FT; `move_acc` `80.0% -> 100.0%` (`+20.0pp`); `dir_acc` `80.0% -> 100.0%` (`+20.0pp`); `vol_change_acc` `100.0% -> 100.0%`; `vs_iv_acc` `100.0% -> 100.0%`; `exp_move_mae` `0.600 -> 0.000` (`-0.600`).
-    - `trading-gauntlet`: `21/21 (100.0%)` objective checks and `13/13 (100.0%)` valid coverage for both BASE and FT (`9` items flagged per model; `18` blind judge packets exported).
-    - `gordon` (`general_reasoning`, disjoint): `14/14 (100.0%)` objective checks and `6/6 (100.0%)` valid coverage for both BASE and FT.
-    - Hash-bound SHA-256 run contracts: BASE and FT both `verified=True` (`manifest_sha256=ac98365dd174ae85`).
-  - **Stage 2 (`calibration_gate.py` on FT held-out)**: `5` scored predictions, `ECE=0.360`, `MCE=0.600`, `GATE: INSUFFICIENT` (enforces `>=30` minimum).
-  - **Stage 3 (`variance.py band`)**: `19/20 (0.950)` vs. `16/20 (0.800)`, `delta=+0.150`, `95% CI=[-0.050, +0.350]`, `MDE=0.200`, `verdict=TIE`.
-  - **Stage 4 (`verify_holdout_disjoint.py --battery-scan`)**: `19` prompts across `4` battery files, `exact=0`, `near_dup=0`, `unscannable=0`, `VERDICT: CLEAN`.
-
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

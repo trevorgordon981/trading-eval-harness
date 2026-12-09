@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create and verify hash-bound (SHA-256) Gordon Gauntlet run contracts.
+"""Create and verify hash-bound (SHA-256) gauntlet run contracts.
 
 The runner, evaluator, reporter, protocol fingerprinter, and promotion pipeline
 consume the same profile from ``battery_manifest.json``.  A run is complete
@@ -27,10 +27,10 @@ from typing import Any
 import urllib.parse
 
 
-MANIFEST_SCHEMA = "gordon-battery-manifest.v1"
-RUN_SCHEMA = "gordon-run.v1"
-RESULT_SCHEMA = "gordon-result.v2"
-COMPLETION_SCHEMA = "gordon-run-completion.v1"
+MANIFEST_SCHEMA = "gauntlet-battery-manifest.v1"
+RUN_SCHEMA = "gauntlet-run.v1"
+RESULT_SCHEMA = "gauntlet-result.v2"
+COMPLETION_SCHEMA = "gauntlet-run-completion.v1"
 SAFE_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 HEX16 = re.compile(r"[0-9a-f]{16}\Z")
 HEX32 = re.compile(r"[0-9a-f]{32}\Z")
@@ -397,7 +397,7 @@ def write_battery_result_v2(
     *,
     expected_battery_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Serialize battery rows into the exact gordon-result.v2 contract schema."""
+    """Serialize battery rows into the exact gauntlet-result.v2 contract schema."""
     battery_name = _token(battery_name, "battery name")
     entry = next((item for item in run["batteries"] if item["name"] == battery_name), None)
     if entry is None:

@@ -9,7 +9,7 @@ PY="${PY:-python3}"
 # Re-run the trading gauntlet WITH a real production system prompt. The trader battery
 # items carry no system prompt, so the bare model has zero account/structure context.
 # Supply your OWN system-prompt file as the first argument (not bundled here).
-SYS_PROMPT="${1:?usage: trader_alfred.sh <system_prompt.md>}"
+SYS_PROMPT="${1:?usage: trader_sysprompt.sh <system_prompt.md>}"
 L="${LOG:-$GG_ROOT/eval_trader_sysprompt.log}"
 echo "=== trading-gauntlet WITH system prompt ($SYS_PROMPT) $(date) ===" > "$L"
 "$PY" -u eval_finetuned.py --base-url "$URL" --ft-url "$URL" \

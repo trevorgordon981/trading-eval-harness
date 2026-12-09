@@ -2,7 +2,7 @@
 # for any HTTP helper scripts you add.
 requests
 
-# Optional — only needed for the held-out token-loss / perplexity sub-metric
+# Optional: only needed for the held-out token-loss / perplexity sub-metric
 # (the local forward-pass path enabled by --hf-base / --hf-ft):
 # torch
 # transformers

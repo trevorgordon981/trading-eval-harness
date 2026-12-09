@@ -1,5 +1,5 @@
 {
-  "schema": "gordon-battery-manifest.v1",
+  "schema": "gauntlet-battery-manifest.v1",
   "profiles": {
     "general": [
       "general_reasoning"

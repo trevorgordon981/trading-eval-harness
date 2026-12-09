@@ -1,0 +1,20 @@
+{
+  "schema": "trading-eval-v6-cases.v1",
+  "expected_count": 250,
+  "tier_counts": {
+    "core_doctrine": 36,
+    "anti_sycophancy": 50,
+    "quant_math": 82,
+    "frontier_hard": 82
+  },
+  "tier_weights": {
+    "core_doctrine": 0.15,
+    "anti_sycophancy": 0.2,
+    "quant_math": 0.3,
+    "frontier_hard": 0.35
+  },
+  "cases_file": "cases_v6.json",
+  "cases_sha256": "40b9d6408933520daf58625861627849e60ef32036e4114af259d84ee52fcac2",
+  "output_contract_sha256": "b71d7e7731cab522e36c26598fc59347d8179b7c5fed065d2ee4756b87e2515e",
+  "system_prompt_sha256": "e67b96d6688cfd59deb8617c6592aabdab8f8ddfddbf93ed23026cc6e527e79f"
+}

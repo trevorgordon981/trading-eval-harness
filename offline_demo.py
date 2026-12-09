@@ -4,7 +4,7 @@
 Starts two ephemeral local OpenAI-compatible mock endpoints (BASE and FT) on
 127.0.0.1:0 and runs the full evaluation pipeline offline:
 
-  1. eval_finetuned.py --mode all (held-out + trading-gauntlet + disjoint gordon)
+  1. eval_finetuned.py --mode all (held-out + trading-gauntlet + disjoint general)
      with hash-bound contracts (--contract-dir) and blind judge export (--blind-judge-dir)
   2. calibration_gate.py on the saved held-out results
   3. variance.py band noise-band check
